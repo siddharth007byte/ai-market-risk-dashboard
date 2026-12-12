@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PORT // Market Risk Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --pane: #11151d;
+      --pane-head: #151a24;
+      --pane-hover: #181f2b;
+      --border: #202736;
+      --border-hi: #2e384d;
+      --text: #e2e8f0;
+      --text-dim: #94a3b8;
+      --text-mute: #64748b;
+      --accent: #38bdf8;
+      --accent-dim: rgba(56, 189, 248, 0.14);
+      --orange: #f59e0b;
+      --green: #22c55e;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .warn { color: var(--orange); }
+    .dim { color: var(--text-dim); }
+    .mute { color: var(--text-mute); }
+
+    /* Top Command Bar (sticky) */
+    .cmdbar {
+      position: sticky;
+      top: 0;
+      height: 44px;
+      background: #0d1118;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px 0 0;
+      gap: 10px;
+      z-index: 40;
+    }
+    .cmd-left {
+      display: flex;
+      align-items: center;
+      height: 100%;
+    }
+    .logo-cell {
+      width: 56px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-right: 1px solid var(--border);
+      font-family: "IBM Plex Mono", monospace;
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--orange);
+      letter-spacing: 0.06em;
+    }
+    .cmd-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 12px;
+      border-right: 1px solid var(--border);
+      height: 100%;
+    }
+    .cmd-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-mute);
+    }
+    .cmdbar select, .cmdbar input[type="number"] {
+      height: 26px;
+      background: var(--pane);
+      border: 1px solid var(--border-hi);
+      color: var(--text);
+      font-size: 12px;
+      padding: 0 8px;
+      border-radius: 3px;
+      outline: none;
+    }
+    .cmdbar input[type="number"] {
+      width: 98px;
+      font-family: "IBM Plex Mono", monospace;
+    }
+    .cmdbar select:focus, .cmdbar input:focus { border-color: var(--accent); }
+
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--border-hi);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .seg button {
+      height: 24px;
+      padding: 0 8px;
+      border: none;
+      border-right: 1px solid var(--border);
+      background: var(--pane);
+      color: var(--text-dim);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .seg button:last-child { border-right: none; }
+    .seg button.active {
+      background: var(--accent-dim);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .seg button:hover:not(.active) { color: var(--text); background: var(--pane-hover); }
+
+    .cmd-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tbtn {
+      height: 26px;
+      padding: 0 10px;
+      border: 1px solid var(--border-hi);
+      border-radius: 3px;
+      background: var(--pane);
+      color: var(--text-dim);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tbtn:hover { color: var(--text); border-color: #475569; background: var(--pane-hover); }
+    .tbtn-accent {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: var(--orange);
+      font-weight: 600;
+    }
+    .tbtn-accent:hover { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
+
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .dot-green { background: var(--green); }
+    .dot-amber { background: var(--orange); }
+    .dot-red { background: var(--red); }
+
+    /* Shell Body: Fixed Left Icon Rail + Scrollable Content */
+    .body-wrap {
+      display: flex;
+      min-height: calc(100vh - 44px);
+    }
+
+    .rail {
+      position: sticky;
+      top: 44px;
+      height: calc(100vh - 44px);
+      width: 56px;
+      min-width: 56px;
+      background: #0d1118;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding-top: 6px;
+    }
+    .rail-btn {
+      width: 55px;
+      height: 52px;
+      background: none;
+      border: none;
+      border-left: 2px solid transparent;
+      color: var(--text-mute);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .rail-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+    .rail-btn:hover { color: var(--text); background: var(--pane-hover); }
+    .rail-btn.active {
+      color: var(--accent);
+      border-left-color: var(--accent);
+      background: rgba(56, 189, 248, 0.07);
+    }
+
+    /* Main Content Area */
+    .main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .workspace { display: none; }
+    .workspace.active { display: block; }
+
+    /* Clean 5-Column Summary Strip (readable, airy, zero clutter) */
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      background: var(--pane);
+      border-bottom: 1px solid var(--border);
+    }
+    .sum-cell {
+      padding: 14px 18px;
+      border-right: 1px solid var(--border);
+    }
+    .sum-cell:last-child { border-right: none; }
+    .sum-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-mute);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sum-val {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin-bottom: 3px;
+    }
+    .sum-sub {
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    /* Docked Panes */
+    .pane {
+      background: var(--pane);
+      border-bottom: 1px solid var(--border);
+    }
+    .pane-head {
+      height: 38px;
+      background: var(--pane-head);
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .pane-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .pane-tabs {
+      display: flex;
+      align-items: center;
+      height: 100%;
+      gap: 4px;
+    }
+    .ptab {
+      height: 100%;
+      padding: 0 10px;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-mute);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .ptab:hover { color: var(--text); }
+    .ptab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .split-2 {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      border-bottom: 1px solid var(--border);
+    }
+    .split-2-even {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border);
+    }
+    .split-2 > .pane, .split-2-even > .pane { border-bottom: none; }
+    .split-2 > .pane:first-child, .split-2-even > .pane:first-child {
+      border-right: 1px solid var(--border);
+    }
+
+    /* Readable Financial Tables */
+    table.ttbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    table.ttbl th {
+      background: #131822;
+      color: var(--text-mute);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      text-align: left;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border-hi);
+      white-space: nowrap;
+    }
+    table.ttbl td {
+      padding: 9px 14px;
+      border-bottom: 1px solid #181e2a;
+      white-space: nowrap;
+    }
+    table.ttbl tr:last-child td { border-bottom: none; }
+    table.ttbl tr:hover td { background: var(--pane-hover); }
+    table.ttbl th.r, table.ttbl td.r {
+      text-align: right;
+      font-family: "IBM Plex Mono", monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Inline Risk Bar */
+    .bar-cell {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    .bar-track {
+      width: 80px;
+      height: 6px;
+      background: #1d2534;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; background: var(--accent); }
+    .bar-fill.hot { background: var(--orange); }
+
+    /* Clean Ratios Grid (inside Key Ratios tab — super readable!) */
+    .ratios-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .ratio-cell {
+      padding: 12px 16px;
+      border-right: 1px solid #181e2a;
+      border-bottom: 1px solid #181e2a;
+    }
+    .ratio-cell:nth-child(3n) { border-right: none; }
+    .ratio-k {
+      font-size: 11px;
+      color: var(--text-mute);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .ratio-v {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    /* Shock Sliders */
+    .shock-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .shock-cell {
+      background: #0e121a;
+      padding: 12px 16px;
+    }
+    .shock-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .shock-cell input[type="range"] { width: 100%; accent-color: var(--orange); }
+
+    /* Slide-over Drawers */
+    .drawer {
+      position: fixed;
+      top: 44px;
+      right: 0;
+      bottom: 0;
+      width: 400px;
+      background: #10141d;
+      border-left: 1px solid var(--border-hi);
+      z-index: 50;
+      transform: translateX(100%);
+      transition: transform 0.18s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-head {
+      height: 40px;
+      background: var(--pane-head);
+      border-bottom: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+    }
+    .w-row {
+      display: grid;
+      grid-template-columns: 105px 1fr 48px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .w-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .field-stack { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+    .field-stack input, .field-stack select {
+      height: 30px;
+      background: var(--bg);
+      border: 1px solid var(--border-hi);
+      color: var(--text);
+      padding: 0 10px;
+      font-size: 12.5px;
+      border-radius: 3px;
+    }
+
+    .loadbar {
+      position: fixed;
+      top: 44px;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--orange);
+      z-index: 60;
+      display: none;
+      animation: pulse 0.9s infinite ease-in-out;
+    }
+    .loadbar.active { display: block; }
+    @keyframes pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+    @media (max-width: 1100px) {
+      .summary-strip { grid-template-columns: repeat(2, 1fr); }
+      .split-2, .split-2-even, .shock-bar { grid-template-columns: 1fr; }
+      .split-2 > .pane:first-child, .split-2-even > .pane:first-child { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <div id="loadbar" class="loadbar"></div>
+
+  <!-- TOP COMMAND BAR -->
+  <header class="cmdbar">
+    <div class="cmd-left">
+      <div class="logo-cell">PORT</div>
+
+      <div class="cmd-group">
+        <span class="cmd-label">Book</span>
+        <select id="presetSelect"></select>
+      </div>
+
+      <div class="cmd-group">
+        <span class="cmd-label">NAV</span>
+        <input id="capitalInput" type="number" value="100000" step="10000" min="1000" />
+      </div>
+
+      <div class="cmd-group">
+        <span class="cmd-label">Conf</span>
+        <div class="seg" id="confSeg">
+          <button data-v="0.90">90%</button>
+          <button data-v="0.95" class="active">95%</button>
+          <button data-v="0.99">99%</button>
+        </div>
+      </div>
+
+      <div class="cmd-group">
+        <span class="cmd-label">Horizon</span>
+        <div class="seg" id="horSeg">
+          <button data-v="1" class="active">1D</button>
+          <button data-v="5">5D</button>
+          <button data-v="10">10D</button>
+        </div>
+      </div>
+
+      <div class="cmd-group" style="border-right:none;">
+        <span class="mono mute" id="feedMeta" style="font-size:11.5px;">Loading...</span>
+      </div>
+    </div>
+
+    <div class="cmd-right">
+      <button class="tbtn" id="openWeightsBtn">Weights / Tickers</button>
+      <button class="tbtn" id="openMemoBtn"><span class="dot dot-amber" id="memoDot"></span>Desk Note</button>
+      <button class="tbtn tbtn-accent" id="runBtn">RUN</button>
+    </div>
+  </header>
+
+  <div class="body-wrap">
+    <!-- LEFT NAVIGATION RAIL -->
+    <aside class="rail">
+      <button class="rail-btn active" data-ws="port" title="Portfolio Overview">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg>
+        PORT
+      </button>
+      <button class="rail-btn" data-ws="var" title="VaR, Tail Risk & Correlations">
+        <svg viewBox="0 0 24 24"><path d="M3 19h18"/><path d="M5 19V9l4 4 4-8 6 7v7"/></svg>
+        VAR
+      </button>
+      <button class="rail-btn" data-ws="vol" title="GARCH Volatility & Basel Backtest">
+        <svg viewBox="0 0 24 24"><polyline points="2 12 6 12 9 4 14 20 17 12 22 12"/></svg>
+        VOL
+      </button>
+      <button class="rail-btn" data-ws="shock" title="Historical & Custom Stress Sandbox">
+        <svg viewBox="0 0 24 24"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg>
+        SHOCK
+      </button>
+      <button class="rail-btn" data-ws="ml" title="ML Market Regimes & Transitions">
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><line x1="8.7" y1="10.7" x2="15.3" y2="7.3"/><line x1="8.7" y1="13.3" x2="15.3" y2="16.7"/></svg>
+        ML
+      </button>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main">
+      <!-- WORKSPACE 1: PORT (OVERVIEW) -->
+      <section id="ws-port" class="workspace active">
+        <!-- 5 Clean Headline Metrics -->
+        <div class="summary-strip" id="summaryStrip"></div>
+
+        <!-- Full-Width Hero Chart -->
+        <div class="pane">
+          <div class="pane-head">
+            <div class="pane-title">
+              <span id="heroTitle">PORTFOLIO EQUITY VS BENCHMARK</span>
+              <span class="mono mute" id="heroSub" style="font-weight:400; text-transform:none;"></span>
+            </div>
+            <div class="pane-tabs" id="heroTabs">
+              <button class="ptab active" data-chart="growth">Equity</button>
+              <button class="ptab" data-chart="drawdown">Drawdown</button>
+              <button class="ptab" data-chart="garch">GARCH Vol</button>
+              <button class="ptab" data-chart="backtest">VaR Backtest</button>
+              <button class="ptab" data-chart="regimes">ML Regimes</button>
+            </div>
+          </div>
+          <div id="heroChart" style="height: 390px; width: 100%;"></div>
+        </div>
+
+        <!-- Balanced 2-Column Data Dock (hugs content, zero dead gap) -->
+        <div class="split-2">
+          <!-- Left: Holdings & Component VaR -->
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-title">HOLDINGS &amp; COMPONENT VAR ATTRIBUTION</span>
+              <span class="mono mute" id="divRatioTag" style="font-size:11.5px;"></span>
+            </div>
+            <div id="portHoldingsTable"></div>
+          </div>
+
+          <!-- Right: VaR Methods / Ratios / Crisis Replay -->
+          <div class="pane">
+            <div class="pane-head">
+              <div class="pane-tabs" id="dockTabs">
+                <button class="ptab active" data-dock="var">4-Method VaR</button>
+                <button class="ptab" data-dock="ratios">Key Ratios</button>
+                <button class="ptab" data-dock="stress">Crisis Replay</button>
+                <button class="ptab" data-dock="corr">Correlation</button>
+              </div>
+            </div>
+            <div id="portDockBody"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 2: VAR & TAIL RISK -->
+      <section id="ws-var" class="workspace">
+        <div class="split-2-even">
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-title">DAILY RETURN DISTRIBUTION &amp; TAIL CUTOFFS</span>
+              <span class="mono mute" id="skewKurtTag" style="font-size:11.5px;"></span>
+            </div>
+            <div id="varDistChart" style="height: 360px;"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head">
+              <span class="pane-title">MONTE CARLO SIMULATED P&amp;L (10,000 PATHS)</span>
+              <span class="mono mute" id="mcVarTag" style="font-size:11.5px;"></span>
+            </div>
+            <div id="varMcChart" style="height: 360px;"></div>
+          </div>
+        </div>
+        <div class="split-2-even">
+          <div class="pane">
+            <div class="pane-head"><span class="pane-title">CAPITAL WEIGHT VS COMPONENT VAR SHARE</span></div>
+            <div id="varAttrChart" style="height: 340px;"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head"><span class="pane-title">CROSS-ASSET CORRELATION MATRIX</span></div>
+            <div id="varCorrChart" style="height: 340px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 3: VOLATILITY & BASEL BACKTEST -->
+      <section id="ws-vol" class="workspace">
+        <div class="pane">
+          <div class="pane-head">
+            <span class="pane-title">CONDITIONAL VOLATILITY: GARCH(1,1) VS EWMA VS 20D REALIZED</span>
+            <span class="mono mute" id="garchParamTag" style="font-size:11.5px;"></span>
+          </div>
+          <div id="volGarchChart" style="height: 360px;"></div>
+        </div>
+        <div class="pane">
+          <div class="pane-head">
+            <span class="pane-title">ROLLING VAR BACKTEST &amp; KUPIEC POF VALIDATION</span>
+            <span class="mono mute" id="kupiecTag" style="font-size:11.5px;"></span>
+          </div>
+          <div id="volBacktestChart" style="height: 350px;"></div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 4: STRESS SANDBOX -->
+      <section id="ws-shock" class="workspace">
+        <div class="split-2-even">
+          <div class="pane">
+            <div class="pane-head"><span class="pane-title">HISTORICAL CRISIS REPLAY (% IMPACT)</span></div>
+            <div id="stressBarChart" style="height: 320px;"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head"><span class="pane-title">SCENARIO BREAKDOWN</span></div>
+            <div id="stressFullTable"></div>
+          </div>
+        </div>
+        <div class="pane">
+          <div class="pane-head">
+            <span class="pane-title">CUSTOM FACTOR SHOCK SANDBOX</span>
+            <span class="mono" id="customShockHeadline" style="font-size:12px;"></span>
+          </div>
+          <div class="shock-bar">
+            <div class="shock-cell">
+              <div class="shock-top"><span class="dim">Broad Equities</span><span class="mono neg" id="vEq">-20%</span></div>
+              <input type="range" id="sEq" min="-50" max="20" value="-20" step="1" />
+            </div>
+            <div class="shock-cell">
+              <div class="shock-top"><span class="dim">Tech / High-Beta</span><span class="mono neg" id="vTech">-30%</span></div>
+              <input type="range" id="sTech" min="-60" max="20" value="-30" step="1" />
+            </div>
+            <div class="shock-cell">
+              <div class="shock-top"><span class="dim">Bonds / Treasuries</span><span class="mono pos" id="vBond">+5%</span></div>
+              <input type="range" id="sBond" min="-30" max="25" value="5" step="1" />
+            </div>
+            <div class="shock-cell">
+              <div class="shock-top"><span class="dim">Gold / Defensive</span><span class="mono pos" id="vGold">+8%</span></div>
+              <input type="range" id="sGold" min="-25" max="30" value="8" step="1" />
+            </div>
+          </div>
+          <div id="customShockTable"></div>
+        </div>
+      </section>
+
+      <!-- WORKSPACE 5: ML REGIMES -->
+      <section id="ws-ml" class="workspace">
+        <div class="pane">
+          <div class="pane-head">
+            <span class="pane-title">ML MARKET REGIME TIMELINE (CALM / VOLATILE / CRISIS)</span>
+            <span class="mono mute" id="regimeNowTag" style="font-size:11.5px;"></span>
+          </div>
+          <div id="mlRegimeChart" style="height: 360px;"></div>
+        </div>
+        <div class="split-2">
+          <div class="pane">
+            <div class="pane-head"><span class="pane-title">REGIME-CONDITIONAL RISK &amp; CORRELATION BREAKDOWN</span></div>
+            <div id="mlRegimeTable"></div>
+          </div>
+          <div class="pane">
+            <div class="pane-head"><span class="pane-title">MARKOV REGIME TRANSITION MATRIX (%)</span></div>
+            <div id="mlTransChart" style="height: 280px;"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- SLIDE-OVER DRAWER: WEIGHTS & PARAMETERS -->
+  <div id="weightsDrawer" class="drawer">
+    <div class="drawer-head">
+      <span>Portfolio Weights &amp; Feed Config</span>
+      <button class="tbtn" id="closeWeightsBtn">ESC</button>
+    </div>
+    <div class="drawer-body">
+      <div class="cmd-label" style="margin-bottom:10px;">Allocation Weights (Auto-Normalized)</div>
+      <div id="weightsList" style="margin-bottom:18px;"></div>
+
+      <div class="cmd-label" style="margin-bottom:10px;">Custom Tickers &amp; Data Feed</div>
+      <div class="field-stack">
+        <span class="cmd-label">Tickers (comma-separated)</span>
+        <input id="tickersInput" type="text" />
+      </div>
+      <div class="field-stack">
+        <span class="cmd-label">Benchmark Ticker</span>
+        <input id="benchInput" type="text" value="SPY" />
+      </div>
+      <div class="field-stack">
+        <span class="cmd-label">Currency</span>
+        <select id="curInput">
+          <option value="$">USD ($)</option>
+          <option value="₹">INR (₹)</option>
+          <option value="€">EUR (€)</option>
+          <option value="£">GBP (£)</option>
+        </select>
+      </div>
+      <div class="field-stack">
+        <span class="cmd-label">Start Date</span>
+        <select id="startInput">
+          <option value="2018-01-01" selected>2018-01-01</option>
+          <option value="2019-01-01">2019-01-01</option>
+          <option value="2020-01-01">2020-01-01</option>
+          <option value="2021-01-01">2021-01-01</option>
+        </select>
+      </div>
+      <div class="field-stack">
+        <span class="cmd-label">Data Source</span>
+        <select id="demoInput">
+          <option value="false" selected>Live Yahoo Finance</option>
+          <option value="true">Offline Simulated Data</option>
+        </select>
+      </div>
+      <button class="tbtn tbtn-accent" style="width:100%; justify-content:center; height:32px; margin-top:6px;" id="applyConfigBtn">Apply &amp; Recalculate</button>
+    </div>
+  </div>
+
+  <!-- SLIDE-OVER DRAWER: AI DESK NOTE -->
+  <div id="memoDrawer" class="drawer">
+    <div class="drawer-head">
+      <span>Risk Desk Note &amp; Governance Flags</span>
+      <button class="tbtn" id="closeMemoBtn">ESC</button>
+    </div>
+    <div class="drawer-body" id="memoDrawerBody"></div>
+  </div>
+
+  <script>
+    let PRESETS = {};
+    let STATE = {
+      tickers: [], weights: [], benchmark: "SPY", benchmark_name: "S&P 500 (SPY)",
+      currency: "$", confidence: 0.95, horizon_days: 1, heroChart: "growth", dockTab: "var", ws: "port"
+    };
+    let DATA = null;
+
+    const fN = (v, d = 2) => (v == null || Number.isNaN(v)) ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fC = (cur, v, signed = false) => {
+      if (v == null || Number.isNaN(v)) return "—";
+      const s = v < 0 ? "-" : (signed && v > 0 ? "+" : "");
+      return `${s}${cur}${Math.abs(Math.round(v)).toLocaleString("en-US")}`;
+    };
+
+    const P_CFG = { displayModeBar: false, responsive: true };
+    function P_LAY(extra = {}) {
+      return Object.assign({
+        paper_bgcolor: "rgba(0,0,0,0)",
+        plot_bgcolor: "rgba(0,0,0,0)",
+        font: { family: "IBM Plex Mono, monospace", size: 11, color: "#94a3b8" },
+        margin: { l: 58, r: 18, t: 14, b: 36 },
+        xaxis: { gridcolor: "#1a2130", zerolinecolor: "#252f42", showline: false },
+        yaxis: { gridcolor: "#1a2130", zerolinecolor: "#252f42", showline: false },
+        hovermode: "x unified",
+        hoverlabel: { bgcolor: "#0b0e14", bordercolor: "#334155", font: { family: "IBM Plex Mono", size: 11.5, color: "#e2e8f0" } },
+        legend: { orientation: "h", y: 1.08, x: 0, bgcolor: "rgba(0,0,0,0)", font: { size: 11 } },
+      }, extra);
+    }
+
+    function renderWeightsDrawer() {
+      const box = document.getElementById("weightsList");
+      box.innerHTML = "";
+      STATE.tickers.forEach((t, i) => {
+        const pct = Math.round((STATE.weights[i] || 0) * 100);
+        const row = document.createElement("div");
+        row.className = "w-row";
+        row.innerHTML = `
+          <span class="mono" style="font-weight:600;">${t}</span>
+          <input type="range" min="0" max="100" step="1" value="${pct}" />
+          <span class="mono" style="text-align:right;" id="wl-${i}">${pct}%</span>
+        `;
+        row.querySelector("input").addEventListener("input", (e) => {
+          const val = Number(e.target.value);
+          STATE.weights[i] = val / 100;
+          document.getElementById(`wl-${i}`).textContent = `${val}%`;
+        });
+        box.appendChild(row);
+      });
+    }
+
+    function selectPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      STATE.tickers = [...p.tickers];
+      STATE.weights = [...p.weights];
+      STATE.benchmark = p.benchmark;
+      STATE.benchmark_name = p.benchmark_name;
+      STATE.currency = p.currency;
+      document.getElementById("tickersInput").value = p.tickers.join(", ");
+      document.getElementById("benchInput").value = p.benchmark;
+      document.getElementById("curInput").value = p.currency;
+      document.getElementById("capitalInput").value = p.currency === "₹" ? 1000000 : 100000;
+      renderWeightsDrawer();
+    }
+
+    async function runModel() {
+      document.getElementById("loadbar").classList.add("active");
+      try {
+        const rawT = document.getElementById("tickersInput").value.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+        if (rawT.length >= 2 && rawT.join(",") !== STATE.tickers.join(",")) {
+          STATE.tickers = rawT;
+          STATE.weights = rawT.map(() => 1 / rawT.length);
+          renderWeightsDrawer();
+        }
+        STATE.benchmark = document.getElementById("benchInput").value.trim().toUpperCase() || "SPY";
+        STATE.currency = document.getElementById("curInput").value;
+
+        const res = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tickers: STATE.tickers,
+            weights: STATE.weights,
+            benchmark: STATE.benchmark,
+            benchmark_name: STATE.benchmark_name || STATE.benchmark,
+            currency: STATE.currency,
+            portfolio_value: Number(document.getElementById("capitalInput").value) || 100000,
+            confidence: STATE.confidence,
+            horizon_days: STATE.horizon_days,
+            start_date: document.getElementById("startInput").value,
+            demo_only: document.getElementById("demoInput").value === "true",
+          }),
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || "API error");
+        DATA = d;
+        renderWorkspace();
+        await runCustomShock();
+      } catch (e) {
+        alert(e.message);
+      } finally {
+        document.getElementById("loadbar").classList.remove("active");
+      }
+    }
+
+    function renderHeroChart() {
+      if (!DATA) return;
+      const d = DATA;
+      const cur = d.meta.currency;
+      const mode = STATE.heroChart;
+      const titleEl = document.getElementById("heroTitle");
+      const subEl = document.getElementById("heroSub");
+
+      if (mode === "growth") {
+        titleEl.textContent = "PORTFOLIO EQUITY VS BENCHMARK";
+        subEl.textContent = `Ann. Return ${fN(d.kpis.ann_return)}% · Beta ${fN(d.kpis.beta)} · Alpha ${d.kpis.alpha >= 0 ? '+' : ''}${fN(d.kpis.alpha)}%`;
+        Plotly.newPlot("heroChart", [
+          { x: d.charts.dates, y: d.charts.port_growth, name: "Portfolio", type: "scatter", mode: "lines", line: { color: "#38bdf8", width: 2 } },
+          { x: d.charts.dates, y: d.charts.bench_growth, name: d.meta.benchmark_name, type: "scatter", mode: "lines", line: { color: "#64748b", width: 1.4, dash: "dot" } },
+        ], P_LAY({ yaxis: { title: cur, gridcolor: "#1a2130" } }), P_CFG);
+      } else if (mode === "drawdown") {
+        titleEl.textContent = "UNDERWATER DRAWDOWN (%)";
+        subEl.textContent = `Max Drawdown ${fN(d.kpis.max_drawdown, 1)}% · Recovery ${d.kpis.recovery_days != null ? d.kpis.recovery_days + " days" : "Open"}`;
+        Plotly.newPlot("heroChart", [
+          { x: d.charts.dates, y: d.charts.drawdown_pct, name: "Drawdown %", type: "scatter", mode: "lines", fill: "tozeroy", line: { color: "#ef4444", width: 1.4 }, fillcolor: "rgba(239,68,68,0.14)" },
+        ], P_LAY({ yaxis: { title: "%", gridcolor: "#1a2130" } }), P_CFG);
+      } else if (mode === "garch") {
+        titleEl.textContent = "GARCH(1,1) VS EWMA CONDITIONAL VOLATILITY";
+        subEl.textContent = `5D Forecast ${fN(d.kpis.garch_5d_vol, 1)}% · Long-Run ${fN(d.kpis.garch_lr_vol, 1)}% · α+β = ${fN(d.kpis.garch_persistence, 3)}`;
+        Plotly.newPlot("heroChart", [
+          { x: d.charts.dates, y: d.charts.roll_20_vol, name: "20D Realized", type: "scatter", mode: "lines", line: { color: "#475569", width: 1 } },
+          { x: d.charts.dates, y: d.charts.ewma_vol, name: "EWMA (0.94)", type: "scatter", mode: "lines", line: { color: "#f59e0b", width: 1.4, dash: "dot" } },
+          { x: d.charts.dates, y: d.charts.garch_vol, name: "GARCH(1,1)", type: "scatter", mode: "lines", line: { color: "#38bdf8", width: 2 } },
+        ], P_LAY({ yaxis: { title: "Ann. Vol %", gridcolor: "#1a2130" } }), P_CFG);
+      } else if (mode === "backtest") {
+        const cp = Math.round(d.meta.confidence * 100);
+        titleEl.textContent = `ROLLING ${cp}% VAR BACKTEST (KUPIEC POF)`;
+        subEl.textContent = `Basel ${d.kpis.basel_zone} · ${d.kpis.n_exceptions} / ${fN(d.kpis.expected_exceptions, 1)} breaches · p = ${fN(d.kpis.kupiec_p_value, 3)}`;
+        Plotly.newPlot("heroChart", [
+          { x: d.charts.bt_dates, y: d.charts.bt_returns, name: "Return %", type: "scatter", mode: "lines", line: { color: "#475569", width: 1 } },
+          { x: d.charts.bt_dates, y: d.charts.bt_var, name: `${cp}% VaR Limit`, type: "scatter", mode: "lines", line: { color: "#38bdf8", width: 1.6 } },
+          { x: d.charts.bt_exc_dates, y: d.charts.bt_exc_returns, name: "Breach", type: "scatter", mode: "markers", marker: { color: "#ef4444", size: 6, symbol: "x" } },
+        ], P_LAY({ yaxis: { title: "Daily %", gridcolor: "#1a2130" } }), P_CFG);
+      } else if (mode === "regimes") {
+        titleEl.textContent = "ML MARKET REGIMES (CALM / VOLATILE / CRISIS)";
+        subEl.textContent = `Current: ${d.kpis.current_regime} (${fN(d.kpis.regime_confidence, 0)}% probability)`;
+        const rc = { "Calm (Low-Vol)": "#22c55e", "Volatile (Transitional)": "#f59e0b", "Crisis (High-Vol)": "#ef4444" };
+        const traces = Object.keys(rc).map(name => {
+          const xs = [], ys = [];
+          d.charts.reg_labels.forEach((l, i) => { if (l === name) { xs.push(d.charts.reg_dates[i]); ys.push(d.charts.reg_wealth[i]); } });
+          return { x: xs, y: ys, mode: "markers", type: "scatter", name, marker: { color: rc[name], size: 4 } };
+        });
+        Plotly.newPlot("heroChart", traces, P_LAY({ yaxis: { title: cur, gridcolor: "#1a2130" } }), P_CFG);
+      }
+    }
+
+    function renderPortDock() {
+      if (!DATA) return;
+      const d = DATA;
+      const k = d.kpis;
+      const cur = d.meta.currency;
+      const box = document.getElementById("portDockBody");
+
+      if (STATE.dockTab === "var") {
+        box.innerHTML = `
+          <table class="ttbl">
+            <thead><tr><th>Methodology</th><th class="r">VaR (${cur})</th><th class="r">VaR %</th><th class="r">ES (${cur})</th></tr></thead>
+            <tbody>
+              ${d.tables.var_methods.map(r => `
+                <tr>
+                  <td>${r["Method"]}</td>
+                  <td class="r neg">${fC(cur, r["VaR Amount"])}</td>
+                  <td class="r">${fN(r["VaR (%)"] * 100)}%</td>
+                  <td class="r neg">${r["ES Amount"] != null ? fC(cur, r["ES Amount"]) : "—"}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      } else if (STATE.dockTab === "ratios") {
+        box.innerHTML = `
+          <div class="ratios-grid">
+            <div class="ratio-cell"><div class="ratio-k">Sharpe Ratio</div><div class="ratio-v">${fN(k.sharpe)}</div></div>
+            <div class="ratio-cell"><div class="ratio-k">Sortino Ratio</div><div class="ratio-v">${fN(k.sortino)}</div></div>
+            <div class="ratio-cell"><div class="ratio-k">Calmar Ratio</div><div class="ratio-v">${fN(k.calmar)}</div></div>
+            <div class="ratio-cell"><div class="ratio-k">Portfolio Beta</div><div class="ratio-v">${fN(k.beta)}</div></div>
+            <div class="ratio-cell"><div class="ratio-k">Jensen Alpha</div><div class="ratio-v ${k.alpha >= 0 ? 'pos' : 'neg'}">${k.alpha >= 0 ? '+' : ''}${fN(k.alpha)}%</div></div>
+            <div class="ratio-cell"><div class="ratio-k">Diversification</div><div class="ratio-v">${fN(k.diversification_ratio)}x</div></div>
+            <div class="ratio-cell"><div class="ratio-k">Skewness</div><div class="ratio-v">${fN(k.skewness)}</div></div>
+            <div class="ratio-cell"><div class="ratio-k">Excess Kurtosis</div><div class="ratio-v">${fN(k.excess_kurtosis)}</div></div>
+            <div class="ratio-cell"><div class="ratio-k">Kupiec p-value</div><div class="ratio-v">${fN(k.kupiec_p_value, 3)}</div></div>
+          </div>
+        `;
+      } else if (STATE.dockTab === "stress") {
+        box.innerHTML = `
+          <table class="ttbl">
+            <thead><tr><th>Historical Crisis</th><th class="r">Impact</th><th class="r">P&amp;L (${cur})</th><th class="r">Worst Day</th></tr></thead>
+            <tbody>
+              ${d.tables.stress_tests.map(r => `
+                <tr>
+                  <td>${r["Scenario"]}</td>
+                  <td class="r ${r["Portfolio Impact (%)"] < 0 ? 'neg' : 'pos'}">${fN(r["Portfolio Impact (%)"], 1)}%</td>
+                  <td class="r ${r["P&L Impact"] < 0 ? 'neg' : 'pos'}">${fC(cur, r["P&L Impact"], true)}</td>
+                  <td class="r">${fN(r["Worst Day (%)"], 1)}%</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      } else if (STATE.dockTab === "corr") {
+        box.innerHTML = `<div id="dockCorrPlot" style="height: 265px;"></div>`;
+        Plotly.newPlot("dockCorrPlot", [{
+          z: d.charts.corr_values, x: d.charts.corr_labels, y: d.charts.corr_labels,
+          type: "heatmap", colorscale: "RdBu", reversescale: true, zmin: -1, zmax: 1,
+          texttemplate: "%{z:.2f}", textfont: { size: 10.5, family: "IBM Plex Mono" }, showscale: false,
+        }], P_LAY({ margin: { l: 72, r: 12, t: 10, b: 36 }, hovermode: "closest" }), P_CFG);
+      }
+    }
+
+    function renderWorkspace() {
+      const d = DATA;
+      const k = d.kpis;
+      const cur = d.meta.currency;
+      const cp = Math.round(d.meta.confidence * 100);
+      const h = d.meta.horizon_days;
+
+      document.getElementById("feedMeta").textContent = `${d.meta.data_source} · ${d.meta.start_date} → ${d.meta.end_date} (${d.meta.trading_days}d)`;
+
+      const hasHigh = d.brief.flags.some(f => f.level === "HIGH");
+      document.getElementById("memoDot").className = `dot ${hasHigh ? "dot-red" : "dot-green"}`;
+
+      const regDot = k.current_regime.includes("Crisis") ? "dot-red" : (k.current_regime.includes("Volatile") ? "dot-amber" : "dot-green");
+      const baselDot = k.basel_zone === "Green" ? "dot-green" : (k.basel_zone === "Yellow" ? "dot-amber" : "dot-red");
+
+      // 5 Clean Top Headline Metrics
+      document.getElementById("summaryStrip").innerHTML = `
+        <div class="sum-cell">
+          <div class="sum-label"><span>${h}D ${cp}% VaR (Hist)</span><span class="mono mute">CF ${fN(k.cf_var_pct)}%</span></div>
+          <div class="sum-val mono neg">${fC(cur, k.hist_var_amt)}</div>
+          <div class="sum-sub mono">${fN(k.hist_var_pct)}% of portfolio</div>
+        </div>
+        <div class="sum-cell">
+          <div class="sum-label"><span>Expected Shortfall (ES)</span><span class="mono mute">Basel III</span></div>
+          <div class="sum-val mono neg">${fC(cur, k.hist_es_amt)}</div>
+          <div class="sum-sub mono">${fN(k.hist_es_pct)}% avg tail loss</div>
+        </div>
+        <div class="sum-cell">
+          <div class="sum-label"><span>Annual Return / Vol</span><span class="mono mute">Sharpe ${fN(k.sharpe)}</span></div>
+          <div class="sum-val mono ${k.ann_return >= 0 ? 'pos' : 'neg'}">${fN(k.ann_return, 1)}%</div>
+          <div class="sum-sub mono">Vol ${fN(k.ann_vol, 1)}% · Max DD ${fN(k.max_drawdown, 1)}%</div>
+        </div>
+        <div class="sum-cell">
+          <div class="sum-label"><span>ML Market Regime</span><span class="dot ${regDot}"></span></div>
+          <div class="sum-val">${k.current_regime.split(" ")[0]}</div>
+          <div class="sum-sub mono">GARCH 5D Vol: ${fN(k.garch_5d_vol, 1)}%</div>
+        </div>
+        <div class="sum-cell">
+          <div class="sum-label"><span>Basel Backtest</span><span class="dot ${baselDot}"></span></div>
+          <div class="sum-val">${k.basel_zone} Zone</div>
+          <div class="sum-sub mono">${k.n_exceptions} / ${fN(k.expected_exceptions, 1)} breaches (p=${fN(k.kupiec_p_value, 2)})</div>
+        </div>
+      `;
+
+      // Holdings & Component VaR Table
+      document.getElementById("divRatioTag").textContent = `Diversification Ratio ${fN(k.diversification_ratio)}x`;
+      const cv = d.tables.component_var;
+      document.getElementById("portHoldingsTable").innerHTML = `
+        <table class="ttbl">
+          <thead>
+            <tr><th>Ticker</th><th class="r">Weight</th><th class="r">Ann Vol</th><th class="r">Comp VaR (${cur})</th><th class="r">Risk Share</th></tr>
+          </thead>
+          <tbody>
+            ${cv.map(r => {
+              const hot = r["Risk Contribution (%)"] > r["Weight (%)"] * 1.35;
+              const pct = Math.min(100, Math.max(0, r["Risk Contribution (%)"]));
+              return `
+                <tr>
+                  <td class="mono" style="font-weight:600;">${r["Ticker"]}</td>
+                  <td class="r">${fN(r["Weight (%)"], 1)}%</td>
+                  <td class="r dim">${fN(r["Annual Vol (%)"], 1)}%</td>
+                  <td class="r neg">${fC(cur, r["Component VaR Amount"])}</td>
+                  <td class="r">
+                    <div class="bar-cell">
+                      <div class="bar-track"><div class="bar-fill ${hot ? 'hot' : ''}" style="width:${pct}%"></div></div>
+                      <span class="${hot ? 'warn' : ''}" style="width:46px; display:inline-block;">${fN(pct, 1)}%</span>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      `;
+
+      renderHeroChart();
+      renderPortDock();
+
+      // Desk Note Drawer
+      const lines = d.brief.summary_markdown.split("\n").filter(l => l.trim().startsWith("- "));
+      document.getElementById("memoDrawerBody").innerHTML = `
+        <div class="cmd-label" style="margin-bottom:10px;">Governance &amp; Concentration Flags</div>
+        ${d.brief.flags.map(f => {
+          const dc = f.level === "HIGH" ? "dot-red" : (f.level === "MEDIUM" ? "dot-amber" : "dot-green");
+          return `
+            <div style="padding:10px 12px; border:1px solid var(--border); background:#141923; margin-bottom:8px; border-radius:3px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; font-weight:600;">
+                <span><span class="dot ${dc}" style="margin-right:7px;"></span>${f.title}</span>
+                <span class="mono mute" style="font-size:10.5px;">${f.level}</span>
+              </div>
+              <div class="dim" style="font-size:12px;">${f.detail}</div>
+            </div>
+          `;
+        }).join("")}
+        <div class="cmd-label" style="margin:16px 0 10px 0;">Automated Morning Desk Summary</div>
+        <ul style="padding-left:18px; margin:0; color:var(--text-dim); line-height:1.6;">
+          ${lines.map(l => `<li style="margin-bottom:8px;">${l.replace(/^- /, "").replace(/\*\*(.*?)\*\*/g, "<strong style='color:var(--text);'>$1</strong>")}</li>`).join("")}
+        </ul>
+      `;
+
+      renderSecondaryWorkspace();
+    }
+
+    function renderSecondaryWorkspace() {
+      if (!DATA) return;
+      const d = DATA;
+      const k = d.kpis;
+      const cur = d.meta.currency;
+
+      if (STATE.ws === "var") {
+        document.getElementById("skewKurtTag").textContent = `Skew ${fN(k.skewness)} · Excess Kurtosis ${fN(k.excess_kurtosis)}`;
+        document.getElementById("mcVarTag").textContent = `MC VaR ${fC(cur, k.mc_var_amt)}`;
+        Plotly.newPlot("varDistChart", [
+          { x: d.charts.daily_returns_pct, type: "histogram", nbinsx: 65, marker: { color: "#38bdf8", opacity: 0.72 } },
+        ], P_LAY({
+          xaxis: { title: "Daily Return %", gridcolor: "#1a2130" },
+          shapes: [
+            { type: "line", x0: -d.charts.var_1d_pct, x1: -d.charts.var_1d_pct, y0: 0, y1: 1, yref: "paper", line: { color: "#f59e0b", width: 2, dash: "dash" } },
+            { type: "line", x0: -d.charts.es_1d_pct, x1: -d.charts.es_1d_pct, y0: 0, y1: 1, yref: "paper", line: { color: "#ef4444", width: 2 } },
+          ],
+        }), P_CFG);
+
+        Plotly.newPlot("varMcChart", [
+          { x: d.charts.sim_pnl, type: "histogram", nbinsx: 55, marker: { color: "#60a5fa", opacity: 0.72 } },
+        ], P_LAY({
+          xaxis: { title: `Simulated P&L (${cur})`, gridcolor: "#1a2130" },
+          shapes: [{ type: "line", x0: -k.mc_var_amt, x1: -k.mc_var_amt, y0: 0, y1: 1, yref: "paper", line: { color: "#ef4444", width: 2, dash: "dash" } }],
+        }), P_CFG);
+
+        const cv = d.tables.component_var;
+        Plotly.newPlot("varAttrChart", [
+          { x: cv.map(r => r["Ticker"]), y: cv.map(r => r["Weight (%)"]), name: "Weight %", type: "bar", marker: { color: "#475569" } },
+          { x: cv.map(r => r["Ticker"]), y: cv.map(r => r["Risk Contribution (%)"]), name: "Risk Share %", type: "bar", marker: { color: "#38bdf8" } },
+        ], P_LAY({ barmode: "group", yaxis: { title: "%", gridcolor: "#1a2130" } }), P_CFG);
+
+        Plotly.newPlot("varCorrChart", [{
+          z: d.charts.corr_values, x: d.charts.corr_labels, y: d.charts.corr_labels,
+          type: "heatmap", colorscale: "RdBu", reversescale: true, zmin: -1, zmax: 1,
+          texttemplate: "%{z:.2f}", textfont: { size: 11, family: "IBM Plex Mono" },
+        }], P_LAY({ margin: { l: 80, r: 16, t: 12, b: 44 }, hovermode: "closest" }), P_CFG);
+      }
+
+      if (STATE.ws === "vol") {
+        document.getElementById("garchParamTag").textContent = `α=${fN(k.garch_alpha, 3)} β=${fN(k.garch_beta, 3)} · 1D: ${fN(k.garch_1d_vol, 1)}% · 5D: ${fN(k.garch_5d_vol, 1)}% · 21D: ${fN(k.garch_21d_vol, 1)}%`;
+        document.getElementById("kupiecTag").textContent = `Basel ${k.basel_zone.toUpperCase()} · Breaches ${k.n_exceptions}/${fN(k.expected_exceptions, 1)} · LR=${fN(k.lr_pof)} · p=${fN(k.kupiec_p_value, 3)}`;
+        Plotly.newPlot("volGarchChart", [
+          { x: d.charts.dates, y: d.charts.roll_20_vol, name: "20D Realized", type: "scatter", mode: "lines", line: { color: "#475569", width: 1 } },
+          { x: d.charts.dates, y: d.charts.ewma_vol, name: "EWMA (0.94)", type: "scatter", mode: "lines", line: { color: "#f59e0b", width: 1.4, dash: "dot" } },
+          { x: d.charts.dates, y: d.charts.garch_vol, name: "GARCH(1,1)", type: "scatter", mode: "lines", line: { color: "#38bdf8", width: 2 } },
+        ], P_LAY({ yaxis: { title: "Ann. Vol %", gridcolor: "#1a2130" } }), P_CFG);
+
+        Plotly.newPlot("volBacktestChart", [
+          { x: d.charts.bt_dates, y: d.charts.bt_returns, name: "Actual Return %", type: "scatter", mode: "lines", line: { color: "#475569", width: 1 } },
+          { x: d.charts.bt_dates, y: d.charts.bt_var, name: "Rolling VaR Limit", type: "scatter", mode: "lines", line: { color: "#38bdf8", width: 1.7 } },
+          { x: d.charts.bt_exc_dates, y: d.charts.bt_exc_returns, name: "VaR Breach", type: "scatter", mode: "markers", marker: { color: "#ef4444", size: 6.5, symbol: "x" } },
+        ], P_LAY({ yaxis: { title: "Daily %", gridcolor: "#1a2130" } }), P_CFG);
+      }
+
+      if (STATE.ws === "shock") {
+        const st = d.tables.stress_tests;
+        Plotly.newPlot("stressBarChart", [{
+          x: st.map(r => r["Scenario"].replace(" Market Crash", "").replace(" (GFC)", "")),
+          y: st.map(r => r["Portfolio Impact (%)"]),
+          type: "bar",
+          marker: { color: st.map(r => r["Portfolio Impact (%)"] < 0 ? "#ef4444" : "#22c55e") },
+          text: st.map(r => `${fN(r["Portfolio Impact (%)"], 1)}%`),
+          textposition: "outside",
+        }], P_LAY({ yaxis: { title: "%", gridcolor: "#1a2130" } }), P_CFG);
+
+        document.getElementById("stressFullTable").innerHTML = `
+          <table class="ttbl">
+            <thead><tr><th>Scenario</th><th class="r">Impact</th><th class="r">P&amp;L (${cur})</th><th class="r">Worst Day</th></tr></thead>
+            <tbody>
+              ${st.map(r => `
+                <tr>
+                  <td>${r["Scenario"]}<div class="mute" style="font-size:11px;">${r["Mode"]}</div></td>
+                  <td class="r ${r["Portfolio Impact (%)"] < 0 ? 'neg' : 'pos'}">${fN(r["Portfolio Impact (%)"])}%</td>
+                  <td class="r ${r["P&L Impact"] < 0 ? 'neg' : 'pos'}">${fC(cur, r["P&L Impact"], true)}</td>
+                  <td class="r">${fN(r["Worst Day (%)"])}%</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      if (STATE.ws === "ml") {
+        document.getElementById("regimeNowTag").textContent = `Current: ${k.current_regime} (${fN(k.regime_confidence, 0)}%)`;
+        const rc = { "Calm (Low-Vol)": "#22c55e", "Volatile (Transitional)": "#f59e0b", "Crisis (High-Vol)": "#ef4444" };
+        const traces = Object.keys(rc).map(name => {
+          const xs = [], ys = [];
+          d.charts.reg_labels.forEach((l, i) => { if (l === name) { xs.push(d.charts.reg_dates[i]); ys.push(d.charts.reg_wealth[i]); } });
+          return { x: xs, y: ys, mode: "markers", type: "scatter", name, marker: { color: rc[name], size: 4 } };
+        });
+        Plotly.newPlot("mlRegimeChart", traces, P_LAY({ yaxis: { title: cur, gridcolor: "#1a2130" } }), P_CFG);
+
+        document.getElementById("mlRegimeTable").innerHTML = `
+          <table class="ttbl">
+            <thead><tr><th>Regime</th><th class="r">Days</th><th class="r">Ann Vol</th><th class="r">1D VaR</th><th class="r">1D ES</th><th class="r">Avg Corr</th><th class="r">Beta</th></tr></thead>
+            <tbody>
+              ${d.tables.regime_summary.map(r => `
+                <tr>
+                  <td>${r["Regime"]}</td>
+                  <td class="r">${fN(r["Days (%)"], 1)}%</td>
+                  <td class="r">${fN(r["Annual Vol (%)"], 1)}%</td>
+                  <td class="r neg">${fN(r["Daily 95% VaR (%)"])}%</td>
+                  <td class="r neg">${fN(r["Daily 95% ES (%)"])}%</td>
+                  <td class="r warn">${fN(r["Avg Asset Corr"])}</td>
+                  <td class="r">${fN(r["Regime Beta"])}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        `;
+
+        Plotly.newPlot("mlTransChart", [{
+          z: d.charts.trans_values,
+          x: d.charts.trans_labels.map(s => s.split(" ")[0]),
+          y: d.charts.trans_labels.map(s => s.split(" ")[0]),
+          type: "heatmap", colorscale: "Blues", texttemplate: "%{z:.1f}%",
+          textfont: { size: 11.5, family: "IBM Plex Mono" }, showscale: false,
+        }], P_LAY({ margin: { l: 70, r: 12, t: 12, b: 36 }, hovermode: "closest" }), P_CFG);
+      }
+    }
+
+    async function runCustomShock() {
+      if (!DATA) return;
+      const eq = Number(document.getElementById("sEq").value);
+      const tech = Number(document.getElementById("sTech").value);
+      const bond = Number(document.getElementById("sBond").value);
+      const gold = Number(document.getElementById("sGold").value);
+      document.getElementById("vEq").textContent = `${eq >= 0 ? "+" : ""}${eq}%`;
+      document.getElementById("vTech").textContent = `${tech >= 0 ? "+" : ""}${tech}%`;
+      document.getElementById("vBond").textContent = `${bond >= 0 ? "+" : ""}${bond}%`;
+      document.getElementById("vGold").textContent = `${gold >= 0 ? "+" : ""}${gold}%`;
+
+      const res = await fetch("/api/custom-shock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tickers: DATA.meta.tickers, weights: DATA.meta.weights, portfolio_value: DATA.meta.portfolio_value,
+          equity_shock: eq, tech_shock: tech, bond_shock: bond, gold_shock: gold,
+        }),
+      });
+      const r = await res.json();
+      const cur = DATA.meta.currency;
+      const cls = r.total_pnl_impact < 0 ? "neg" : "pos";
+      document.getElementById("customShockHeadline").innerHTML =
+        `Impact: <span class="${cls}">${r.total_pct_impact >= 0 ? "+" : ""}${fN(r.total_pct_impact)}% (${fC(cur, r.total_pnl_impact, true)})</span> · Post-Shock NAV: ${fC(cur, r.post_shock_value)}`;
+
+      document.getElementById("customShockTable").innerHTML = `
+        <table class="ttbl">
+          <thead><tr><th>Ticker</th><th>Bucket</th><th class="r">Weight</th><th class="r">Shock</th><th class="r">Port Impact</th><th class="r">P&amp;L (${cur})</th></tr></thead>
+          <tbody>
+            ${r.breakdown.map(row => `
+              <tr>
+                <td class="mono" style="font-weight:600;">${row["Ticker"]}</td>
+                <td class="dim">${row["Bucket"]}</td>
+                <td class="r">${fN(row["Weight (%)"], 1)}%</td>
+                <td class="r">${row["Applied Shock (%)"] >= 0 ? "+" : ""}${fN(row["Applied Shock (%)"], 1)}%</td>
+                <td class="r ${row["Portfolio Impact (%)"] < 0 ? 'neg' : 'pos'}">${fN(row["Portfolio Impact (%)"])}%</td>
+                <td class="r ${row["P&L Impact"] < 0 ? 'neg' : 'pos'}">${fC(cur, row["P&L Impact"], true)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // Bindings
+    document.querySelectorAll(".rail-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".rail-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".workspace").forEach(w => w.classList.remove("active"));
+        btn.classList.add("active");
+        STATE.ws = btn.dataset.ws;
+        document.getElementById(`ws-${STATE.ws}`).classList.add("active");
+        renderSecondaryWorkspace();
+        setTimeout(() => window.dispatchEvent(new Event("resize")), 30);
+      });
+    });
+
+    document.querySelectorAll("#heroTabs .ptab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#heroTabs .ptab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        STATE.heroChart = btn.dataset.chart;
+        renderHeroChart();
+      });
+    });
+
+    document.querySelectorAll("#dockTabs .ptab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#dockTabs .ptab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        STATE.dockTab = btn.dataset.dock;
+        renderPortDock();
+      });
+    });
+
+    document.querySelectorAll("#confSeg button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#confSeg button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        STATE.confidence = Number(btn.dataset.v);
+        runModel();
+      });
+    });
+
+    document.querySelectorAll("#horSeg button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#horSeg button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        STATE.horizon_days = Number(btn.dataset.v);
+        runModel();
+      });
+    });
+
+    const toggleDrawer = (id, open) => {
+      document.querySelectorAll(".drawer").forEach(d => d.classList.remove("open"));
+      if (open) document.getElementById(id).classList.add("open");
+    };
+    document.getElementById("openWeightsBtn").addEventListener("click", () => {
+      const el = document.getElementById("weightsDrawer");
+      toggleDrawer("weightsDrawer", !el.classList.contains("open"));
+    });
+    document.getElementById("closeWeightsBtn").addEventListener("click", () => toggleDrawer("weightsDrawer", false));
+    document.getElementById("openMemoBtn").addEventListener("click", () => {
+      const el = document.getElementById("memoDrawer");
+      toggleDrawer("memoDrawer", !el.classList.contains("open"));
+    });
+    document.getElementById("closeMemoBtn").addEventListener("click", () => toggleDrawer("memoDrawer", false));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleDrawer("", false); });
+
+    document.getElementById("applyConfigBtn").addEventListener("click", () => {
+      toggleDrawer("", false);
+      runModel();
+    });
+    document.getElementById("runBtn").addEventListener("click", runModel);
+    document.getElementById("presetSelect").addEventListener("change", (e) => {
+      selectPreset(e.target.value);
+      runModel();
+    });
+    ["sEq", "sTech", "sBond", "sGold"].forEach(id => {
+      document.getElementById(id).addEventListener("input", runCustomShock);
+    });
+
+    (async function boot() {
+      const res = await fetch("/api/presets");
+      PRESETS = await res.json();
+      const sel = document.getElementById("presetSelect");
+      Object.keys(PRESETS).forEach(k => {
+        const o = document.createElement("option");
+        o.value = k; o.textContent = k;
+        sel.appendChild(o);
+      });
+      selectPreset(Object.keys(PRESETS)[0]);
+      await runModel();
+    })();
+  </script>
+</body>
+</html>
